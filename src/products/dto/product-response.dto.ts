@@ -34,12 +34,9 @@ export class ProductResponseDto {
 }
 
 export interface PaginationMeta {
-  readonly page: number;
   readonly limit: number;
-  readonly totalItems: number;
-  readonly totalPages: number;
+  readonly nextCursor: string | null;
   readonly hasNextPage: boolean;
-  readonly hasPreviousPage: boolean;
 }
 
 export interface PaginatedProductsResponseDto {

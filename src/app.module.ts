@@ -1,8 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { SequelizeModule } from '@nestjs/sequelize';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { type EnvironmentVariables, validateEnv } from './config/env.config.js';
 import { ProductsModule } from './products/products.module.js';
 
@@ -32,7 +30,5 @@ import { ProductsModule } from './products/products.module.js';
     }),
     ProductsModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}

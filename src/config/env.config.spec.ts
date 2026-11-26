@@ -11,7 +11,16 @@ describe('validateEnv', () => {
       DB_NAME: 'ecommerce',
       DB_SYNCHRONIZE: false,
       DB_LOGGING: false,
+      SWAGGER_ENABLED: true,
     });
+  });
+
+  it('disables Swagger by default when NODE_ENV is production', () => {
+    expect(validateEnv({ NODE_ENV: 'production' }).SWAGGER_ENABLED).toBe(false);
+    expect(
+      validateEnv({ NODE_ENV: 'production', SWAGGER_ENABLED: 'true' })
+        .SWAGGER_ENABLED,
+    ).toBe(true);
   });
 
   it('parses valid custom environment variables', () => {
@@ -25,6 +34,7 @@ describe('validateEnv', () => {
         DB_NAME: 'ecommerce_prod',
         DB_SYNCHRONIZE: 'true',
         DB_LOGGING: 'true',
+        SWAGGER_ENABLED: 'false',
       }),
     ).toEqual({
       PORT: 8080,
@@ -35,6 +45,7 @@ describe('validateEnv', () => {
       DB_NAME: 'ecommerce_prod',
       DB_SYNCHRONIZE: true,
       DB_LOGGING: true,
+      SWAGGER_ENABLED: false,
     });
   });
 
@@ -56,5 +67,8 @@ describe('validateEnv', () => {
       'DB_SYNCHRONIZE',
     );
     expect(() => validateEnv({ DB_LOGGING: '1' })).toThrow('DB_LOGGING');
+    expect(() => validateEnv({ SWAGGER_ENABLED: 'on' })).toThrow(
+      'SWAGGER_ENABLED',
+    );
   });
 });

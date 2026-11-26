@@ -1,9 +1,17 @@
+import { ApiProperty } from '@nestjs/swagger';
 import type { ProductAttributes } from '../models/product.model.js';
 
 export class ProductResponseDto {
+  @ApiProperty({ example: 'prod_headphones_01' })
   readonly productToken: string;
+
+  @ApiProperty({ example: 'Wireless Headphones' })
   readonly name: string;
+
+  @ApiProperty({ example: 99.95 })
   readonly price: number;
+
+  @ApiProperty({ example: 25 })
   readonly stock: number;
 
   private constructor(props: {
@@ -33,13 +41,21 @@ export class ProductResponseDto {
   }
 }
 
-export interface PaginationMeta {
-  readonly limit: number;
-  readonly nextCursor: string | null;
-  readonly hasNextPage: boolean;
+export class PaginationMeta {
+  @ApiProperty({ example: 10 })
+  readonly limit!: number;
+
+  @ApiProperty({ type: String, nullable: true, example: 'eyJpZCI6MTB9' })
+  readonly nextCursor!: string | null;
+
+  @ApiProperty({ example: true })
+  readonly hasNextPage!: boolean;
 }
 
-export interface PaginatedProductsResponseDto {
-  readonly data: ProductResponseDto[];
-  readonly meta: PaginationMeta;
+export class PaginatedProductsResponseDto {
+  @ApiProperty({ type: [ProductResponseDto] })
+  readonly data!: ProductResponseDto[];
+
+  @ApiProperty({ type: PaginationMeta })
+  readonly meta!: PaginationMeta;
 }

@@ -7,6 +7,7 @@ export interface EnvironmentVariables {
   DB_NAME: string;
   DB_SYNCHRONIZE: boolean;
   DB_LOGGING: boolean;
+  SWAGGER_ENABLED: boolean;
 }
 
 function parsePort(raw: unknown, fallback: number, name: string): number {
@@ -63,6 +64,8 @@ function parseBoolean(raw: unknown, fallback: boolean, name: string): boolean {
 export function validateEnv(
   config: Record<string, unknown>,
 ): EnvironmentVariables {
+  const isProduction = config.NODE_ENV === 'production';
+
   return {
     PORT: parsePort(config.PORT, 3000, 'PORT'),
     DB_HOST: parseNonEmptyString(config.DB_HOST, 'localhost', 'DB_HOST'),
@@ -83,5 +86,10 @@ export function validateEnv(
       'DB_SYNCHRONIZE',
     ),
     DB_LOGGING: parseBoolean(config.DB_LOGGING, false, 'DB_LOGGING'),
+    SWAGGER_ENABLED: parseBoolean(
+      config.SWAGGER_ENABLED,
+      !isProduction,
+      'SWAGGER_ENABLED',
+    ),
   };
 }

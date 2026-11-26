@@ -385,4 +385,23 @@ describe('Products API (e2e with MySQL 8.4)', () => {
         .expect(404);
     });
   });
+
+  describe('GET /docs-json', () => {
+    it('serves the OpenAPI 3 specification for the products API', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/docs-json')
+        .expect(200);
+
+      const doc = response.body as {
+        openapi: string;
+        paths: Record<string, unknown>;
+        components: { schemas: Record<string, unknown> };
+      };
+
+      expect(doc.openapi).toMatch(/^3\./);
+      expect(doc.paths['/products']).toBeDefined();
+      expect(doc.paths['/products/{productToken}']).toBeDefined();
+      expect(doc.components.schemas.ProductResponseDto).toBeDefined();
+    });
+  });
 });

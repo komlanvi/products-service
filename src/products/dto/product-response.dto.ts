@@ -11,7 +11,7 @@ export class ProductResponseDto {
   @ApiProperty({ example: 99.95 })
   readonly price: number;
 
-  @ApiProperty({ example: 25 })
+  @ApiProperty({ type: 'integer', example: 25 })
   readonly stock: number;
 
   private constructor(props: {
@@ -42,7 +42,7 @@ export class ProductResponseDto {
 }
 
 export class PaginationMeta {
-  @ApiProperty({ example: 10 })
+  @ApiProperty({ type: 'integer', example: 10 })
   readonly limit!: number;
 
   @ApiProperty({ type: String, nullable: true, example: 'eyJpZCI6MTB9' })

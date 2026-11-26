@@ -77,7 +77,9 @@ describe('ProductsController', () => {
   it('delegates findByToken to ProductsService', async () => {
     productsServiceMock.findByToken.mockResolvedValue(sampleProduct);
 
-    const result = await controller.findByToken('prod_headphones_01');
+    const result = await controller.findByToken({
+      productToken: 'prod_headphones_01',
+    });
 
     expect(productsServiceMock.findByToken).toHaveBeenCalledWith(
       'prod_headphones_01',
@@ -94,9 +96,10 @@ describe('ProductsController', () => {
     });
     productsServiceMock.updateStock.mockResolvedValue(updated);
 
-    const result = await controller.updateStock('prod_headphones_01', {
-      stock: 50,
-    });
+    const result = await controller.updateStock(
+      { productToken: 'prod_headphones_01' },
+      { stock: 50 },
+    );
 
     expect(productsServiceMock.updateStock).toHaveBeenCalledWith(
       'prod_headphones_01',
@@ -109,7 +112,7 @@ describe('ProductsController', () => {
     productsServiceMock.remove.mockResolvedValue(undefined);
 
     await expect(
-      controller.remove('prod_headphones_01'),
+      controller.remove({ productToken: 'prod_headphones_01' }),
     ).resolves.toBeUndefined();
     expect(productsServiceMock.remove).toHaveBeenCalledWith(
       'prod_headphones_01',

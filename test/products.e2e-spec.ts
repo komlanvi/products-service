@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { getModelToken } from '@nestjs/sequelize';
 import { Test } from '@nestjs/testing';
 import {
@@ -9,7 +10,9 @@ import {
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
+import { validateEnv } from '../src/config/env.config.js';
 import { Product } from '../src/products/models/product.model.js';
+import { encodeCursor } from '../src/products/utils/cursor.util.js';
 
 interface ProductResponseBody {
   productToken: string;
@@ -164,6 +167,164 @@ describe('Products API (e2e with MySQL 8.4)', () => {
         })
         .expect(400);
     });
+
+    it.each([
+      ['empty body (missing required fields)', {}],
+      [
+        'price as string',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: '99.95',
+          stock: 10,
+        },
+      ],
+      [
+        'stock as string',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: 99.95,
+          stock: '10',
+        },
+      ],
+      [
+        'stock as float',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: 99.95,
+          stock: 1.5,
+        },
+      ],
+      [
+        'name as number',
+        {
+          productToken: 'prod_valid_01',
+          name: 123,
+          price: 99.95,
+          stock: 10,
+        },
+      ],
+      [
+        'productToken as number',
+        {
+          productToken: 123,
+          name: 'Valid Product',
+          price: 99.95,
+          stock: 10,
+        },
+      ],
+      [
+        'null stock',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: 99.95,
+          stock: null,
+        },
+      ],
+      [
+        'boolean price',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: true,
+          stock: 10,
+        },
+      ],
+      [
+        'negative price',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: -1,
+          stock: 10,
+        },
+      ],
+      [
+        'price in scientific notation (0.0000001 / 1e-7)',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: 0.0000001,
+          stock: 10,
+        },
+      ],
+      [
+        'price exceeding DECIMAL(10, 2) max',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: 100_000_000,
+          stock: 10,
+        },
+      ],
+      [
+        'stock exceeding 32-bit signed integer max',
+        {
+          productToken: 'prod_valid_01',
+          name: 'Valid Product',
+          price: 10,
+          stock: 2_147_483_648,
+        },
+      ],
+      [
+        'whitespace-only productToken',
+        {
+          productToken: '   ',
+          name: 'Valid Product',
+          price: 10,
+          stock: 10,
+        },
+      ],
+      [
+        'whitespace-only name',
+        {
+          productToken: 'prod_valid_01',
+          name: '   ',
+          price: 10,
+          stock: 10,
+        },
+      ],
+      [
+        'productToken exceeding 64 characters',
+        {
+          productToken: 'a'.repeat(65),
+          name: 'Valid Product',
+          price: 10,
+          stock: 10,
+        },
+      ],
+      [
+        'name exceeding 255 characters',
+        {
+          productToken: 'prod_valid_01',
+          name: 'a'.repeat(256),
+          price: 10,
+          stock: 10,
+        },
+      ],
+      ['JSON array body', []],
+    ])('returns 400 Bad Request for %s', async (_label, payload) => {
+      const response = await request(app.getHttpServer())
+        .post('/products')
+        .send(payload)
+        .expect(400);
+
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        error: 'Bad Request',
+      });
+    });
+
+    it('returns 400 Bad Request for malformed JSON body', async () => {
+      await request(app.getHttpServer())
+        .post('/products')
+        .set('Content-Type', 'application/json')
+        .send('{"productToken": "prod_01",')
+        .expect(400);
+    });
   });
 
   describe('GET /products', () => {
@@ -237,13 +398,61 @@ describe('Products API (e2e with MySQL 8.4)', () => {
       expect(page3.meta.nextCursor).toBeNull();
     });
 
-    it('returns 400 Bad Request for malformed cursor or invalid limit', async () => {
+    it('returns an empty page when cursor points beyond the last product', async () => {
       await request(app.getHttpServer())
-        .get('/products?cursor=not-a-valid-cursor!')
+        .post('/products')
+        .send({
+          productToken: 'prod_only_01',
+          name: 'Single Product',
+          price: 19.99,
+          stock: 3,
+        })
+        .expect(201);
+
+      const response = await request(app.getHttpServer())
+        .get(`/products?limit=5&cursor=${encodeCursor(999_999)}`)
+        .expect(200);
+
+      expect(response.body).toEqual({
+        data: [],
+        meta: {
+          limit: 5,
+          nextCursor: null,
+          hasNextPage: false,
+        },
+      });
+    });
+
+    it.each([
+      ['malformed cursor', '?cursor=not-a-valid-cursor!'],
+      ['empty cursor', '?cursor='],
+      ['cursor exceeding 128 characters', `?cursor=${'a'.repeat(129)}`],
+      [
+        'cursor with invalid payload (id = 0)',
+        `?cursor=${Buffer.from(JSON.stringify({ id: 0 }), 'utf8').toString('base64url')}`,
+      ],
+      ['duplicate cursor parameters', '?cursor=eyJpZCI6MX0&cursor=eyJpZCI6Mn0'],
+      ['limit below minimum (0)', '?limit=0'],
+      ['negative limit', '?limit=-5'],
+      ['limit above maximum (101)', '?limit=101'],
+      ['non-numeric limit', '?limit=abc'],
+      ['float limit', '?limit=1.5'],
+      ['empty limit', '?limit='],
+      ['whitespace limit', '?limit=%20'],
+      ['Infinity limit', '?limit=Infinity'],
+      ['hexadecimal limit', '?limit=0x10'],
+      ['scientific notation limit', '?limit=1e1'],
+      ['duplicate limit parameters', '?limit=5&limit=10'],
+      ['unknown query parameter', '?foo=bar'],
+    ])('returns 400 Bad Request for %s', async (_label, queryString) => {
+      const response = await request(app.getHttpServer())
+        .get(`/products${queryString}`)
         .expect(400);
 
-      await request(app.getHttpServer()).get('/products?limit=0').expect(400);
-      await request(app.getHttpServer()).get('/products?limit=101').expect(400);
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        error: 'Bad Request',
+      });
     });
   });
 
@@ -283,6 +492,37 @@ describe('Products API (e2e with MySQL 8.4)', () => {
         error: 'Not Found',
       });
     });
+
+    it.each([
+      ['disallowed characters', 'invalid!token'],
+      [
+        'trailing spaces (prevents MySQL PAD SPACE match)',
+        'prod_mouse_01%20%20',
+      ],
+      ['length exceeding 64 characters', 'a'.repeat(65)],
+    ])(
+      'returns 400 Bad Request for productToken with %s',
+      async (_label, rawToken) => {
+        await request(app.getHttpServer())
+          .post('/products')
+          .send({
+            productToken: 'prod_mouse_01',
+            name: 'Ergonomic Mouse',
+            price: 59.5,
+            stock: 12,
+          })
+          .expect(201);
+
+        const response = await request(app.getHttpServer())
+          .get(`/products/${rawToken}`)
+          .expect(400);
+
+        expect(response.body).toMatchObject({
+          statusCode: 400,
+          error: 'Bad Request',
+        });
+      },
+    );
   });
 
   describe('PATCH /products/:productToken', () => {
@@ -333,7 +573,17 @@ describe('Products API (e2e with MySQL 8.4)', () => {
         .expect(404);
     });
 
-    it('returns 400 Bad Request for negative stock or non-whitelisted fields', async () => {
+    it.each([
+      ['missing stock (empty body)', {}],
+      ['negative stock', { stock: -3 }],
+      ['float stock', { stock: 1.5 }],
+      ['string stock', { stock: '10' }],
+      ['null stock', { stock: null }],
+      ['boolean stock', { stock: true }],
+      ['stock exceeding 32-bit signed integer max', { stock: 2_147_483_648 }],
+      ['non-whitelisted field', { stock: 10, price: 1 }],
+      ['JSON array body', []],
+    ])('returns 400 Bad Request for %s', async (_label, payload) => {
       await request(app.getHttpServer())
         .post('/products')
         .send({
@@ -344,16 +594,38 @@ describe('Products API (e2e with MySQL 8.4)', () => {
         })
         .expect(201);
 
-      await request(app.getHttpServer())
+      const response = await request(app.getHttpServer())
         .patch('/products/prod_chair_01')
-        .send({ stock: -3 })
+        .send(payload)
         .expect(400);
 
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        error: 'Bad Request',
+      });
+    });
+
+    it('returns 400 Bad Request for malformed JSON body', async () => {
       await request(app.getHttpServer())
         .patch('/products/prod_chair_01')
-        .send({ stock: 10, price: 1 })
+        .set('Content-Type', 'application/json')
+        .send('{"stock": ')
         .expect(400);
     });
+
+    it.each([
+      ['disallowed characters', 'invalid!token'],
+      ['trailing spaces', 'prod_chair_01%20%20'],
+      ['length exceeding 64 characters', 'a'.repeat(65)],
+    ])(
+      'returns 400 Bad Request for productToken with %s',
+      async (_label, rawToken) => {
+        await request(app.getHttpServer())
+          .patch(`/products/${rawToken}`)
+          .send({ stock: 10 })
+          .expect(400);
+      },
+    );
   });
 
   describe('DELETE /products/:productToken', () => {
@@ -384,6 +656,37 @@ describe('Products API (e2e with MySQL 8.4)', () => {
         .delete('/products/non_existent_token')
         .expect(404);
     });
+
+    it.each([
+      ['disallowed characters', 'invalid!token'],
+      ['trailing spaces', 'prod_desk_01%20%20'],
+      ['length exceeding 64 characters', 'a'.repeat(65)],
+    ])(
+      'returns 400 Bad Request for productToken with %s',
+      async (_label, rawToken) => {
+        await request(app.getHttpServer())
+          .delete(`/products/${rawToken}`)
+          .expect(400);
+      },
+    );
+  });
+
+  describe('GET /health', () => {
+    it('returns 200 OK with database status up and omits X-Powered-By header', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/health')
+        .expect(200);
+
+      expect(response.headers['x-powered-by']).toBeUndefined();
+      expect(response.body).toMatchObject({
+        status: 'ok',
+        info: {
+          database: {
+            status: 'up',
+          },
+        },
+      });
+    });
   });
 
   describe('GET /docs-json', () => {
@@ -394,14 +697,96 @@ describe('Products API (e2e with MySQL 8.4)', () => {
 
       const doc = response.body as {
         openapi: string;
-        paths: Record<string, unknown>;
-        components: { schemas: Record<string, unknown> };
+        paths: Record<
+          string,
+          {
+            get?: {
+              parameters?: Array<{
+                name: string;
+                schema?: {
+                  type?: string;
+                  maxLength?: number;
+                  pattern?: string;
+                };
+              }>;
+            };
+          }
+        >;
+        components: {
+          schemas: Record<
+            string,
+            { properties?: Record<string, { type?: string }> }
+          >;
+        };
       };
 
       expect(doc.openapi).toMatch(/^3\./);
+      expect(doc.paths['/health']).toBeDefined();
       expect(doc.paths['/products']).toBeDefined();
       expect(doc.paths['/products/{productToken}']).toBeDefined();
       expect(doc.components.schemas.ProductResponseDto).toBeDefined();
+
+      const limitParam = doc.paths['/products']?.get?.parameters?.find(
+        (param) => param.name === 'limit',
+      );
+      expect(limitParam?.schema?.type).toBe('integer');
+
+      const tokenParams =
+        doc.paths['/products/{productToken}']?.get?.parameters?.filter(
+          (param) => param.name === 'productToken',
+        ) ?? [];
+      expect(tokenParams).toHaveLength(1);
+      expect(tokenParams[0]?.schema).toMatchObject({
+        type: 'string',
+        maxLength: 64,
+        pattern: '^[a-zA-Z0-9_-]+$',
+      });
+      expect(
+        doc.components.schemas.CreateProductDto?.properties?.stock?.type,
+      ).toBe('integer');
+      expect(
+        doc.components.schemas.CreateProductDto?.properties?.price?.type,
+      ).toBe('number');
+      expect(
+        doc.components.schemas.UpdateProductStockDto?.properties?.stock?.type,
+      ).toBe('integer');
+      expect(
+        doc.components.schemas.ProductResponseDto?.properties?.stock?.type,
+      ).toBe('integer');
+      expect(
+        doc.components.schemas.PaginationMeta?.properties?.limit?.type,
+      ).toBe('integer');
+    });
+
+    it('returns 404 on /docs and /docs-json when SWAGGER_ENABLED is false', async () => {
+      const { AppModule } = await import('../src/app.module.js');
+      const disabledConfig = new ConfigService(
+        validateEnv({
+          ...process.env,
+          SWAGGER_ENABLED: 'false',
+        }),
+      );
+
+      const moduleRef = await Test.createTestingModule({
+        imports: [AppModule],
+      })
+        .overrideProvider(ConfigService)
+        .useValue(disabledConfig)
+        .compile();
+
+      const disabledApp: INestApplication<App> =
+        moduleRef.createNestApplication();
+      configureApp(disabledApp);
+      await disabledApp.init();
+
+      try {
+        await request(disabledApp.getHttpServer()).get('/docs').expect(404);
+        await request(disabledApp.getHttpServer())
+          .get('/docs-json')
+          .expect(404);
+      } finally {
+        await disabledApp.close();
+      }
     });
   });
 });

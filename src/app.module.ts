@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { type EnvironmentVariables, validateEnv } from './config/env.config.js';
+import { HealthModule } from './health/health.module.js';
 import { ProductsModule } from './products/products.module.js';
 
 @Module({
@@ -28,6 +29,7 @@ import { ProductsModule } from './products/products.module.js';
           : false,
       }),
     }),
+    HealthModule,
     ProductsModule,
   ],
 })

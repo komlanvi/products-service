@@ -672,12 +672,14 @@ describe('Products API (e2e with MySQL 8.4)', () => {
   });
 
   describe('GET /health', () => {
-    it('returns 200 OK with database status up and omits X-Powered-By header', async () => {
+    it('returns 200 OK with database status up and Helmet security headers', async () => {
       const response = await request(app.getHttpServer())
         .get('/health')
         .expect(200);
 
       expect(response.headers['x-powered-by']).toBeUndefined();
+      expect(response.headers['x-content-type-options']).toBe('nosniff');
+      expect(response.headers['x-frame-options']).toBe('SAMEORIGIN');
       expect(response.body).toMatchObject({
         status: 'ok',
         info: {
@@ -690,6 +692,10 @@ describe('Products API (e2e with MySQL 8.4)', () => {
   });
 
   describe('GET /docs-json', () => {
+    it('serves Swagger UI on /docs', async () => {
+      await request(app.getHttpServer()).get('/docs/').expect(200);
+    });
+
     it('serves the OpenAPI 3 specification for the products API', async () => {
       const response = await request(app.getHttpServer())
         .get('/docs-json')
@@ -784,6 +790,10 @@ describe('Products API (e2e with MySQL 8.4)', () => {
         await request(disabledApp.getHttpServer())
           .get('/docs-json')
           .expect(404);
+        const healthRes = await request(disabledApp.getHttpServer())
+          .get('/health')
+          .expect(200);
+        expect(healthRes.headers['content-security-policy']).toBeDefined();
       } finally {
         await disabledApp.close();
       }

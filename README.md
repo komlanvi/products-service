@@ -1,132 +1,324 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# products-service
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+E-commerce products microservice built with **NestJS**, **Sequelize**, and **MySQL 8.4**.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Prerequisites
 
-## Description
+- **Docker** and **Docker Compose** (for running the full stack and E2E tests)
+- **Node.js 24+** and **npm** (only required for local development and running tests outside Docker)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+---
 
-## Project setup
+## Quick Start (Docker)
+
+Start both MySQL (`ecommerce` database, schema auto-initialized from `docker/mysql-init/01-init.sql`) and the API:
 
 ```bash
-$ npm install
+docker compose up -d --build --wait
 ```
 
-## Compile and run the project
+Once healthy:
+
+- **API base URL:** `http://localhost:3000`
+- **Health check:** `http://localhost:3000/health`
+- **Swagger UI:** `http://localhost:3000/docs`
+- **OpenAPI JSON:** `http://localhost:3000/docs-json`
+
+Stop and remove containers + database volume:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+docker compose down -v
 ```
 
-## Run tests
+---
+
+## Local Development
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+cp .env.example .env
+npm ci
+docker compose up -d mysql --wait
+npm run start:dev
 ```
 
-## Deployment
+> MySQL is mapped to `127.0.0.1:3307` on the host (configurable via `DB_PORT`) to avoid conflicting with any local MySQL installation on port `3306`.
+>
+> **Without Docker:** you can use an existing local MySQL 8+ instance by running `docker/mysql-init/01-init.sql`, updating `DB_`* in `.env`, and starting the API with `npm run start:dev`.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+---
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP port exposed by the API |
+| `DB_HOST` | `localhost` (`127.0.0.1` in `.env.example`) | MySQL host |
+| `DB_PORT` | `3306` (`3307` in `.env.example`) | MySQL port |
+| `DB_USERNAME` | `ecommerce_user` | MySQL username |
+| `DB_PASSWORD` | `ecommerce_password` | MySQL password |
+| `DB_NAME` | `ecommerce` | MySQL database name |
+| `DB_SYNCHRONIZE` | `false` | Sequelize auto-sync (kept `false`; schema managed via SQL) |
+| `DB_LOGGING` | `false` | Log SQL queries to stdout |
+| `SWAGGER_ENABLED` | `true` (`false` when `NODE_ENV=production`) | Toggle `/docs` and `/docs-json` |
+
+---
+
+## Database Schema
+
+Database: `ecommerce` · Table: `products` (initialized by `docker/mysql-init/01-init.sql`):
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | `INT UNSIGNED` | `PRIMARY KEY`, `AUTO_INCREMENT` (internal only, never exposed in API responses) |
+| `productToken` | `VARCHAR(64)` | `NOT NULL`, `UNIQUE` (`uq_products_product_token`) |
+| `name` | `VARCHAR(255)` | `NOT NULL` |
+| `price` | `DECIMAL(10, 2)` | `NOT NULL`, `CHECK (price >= 0)` |
+| `stock` | `INT` | `NOT NULL`, `CHECK (stock >= 0)` |
+
+---
+
+## API Reference
+
+| Method | Path | Description | Status Codes |
+| --- | --- | --- | --- |
+| `POST` | `/products` | Create a new product | `201`, `400`, `409` |
+| `GET` | `/products` | List products (cursor-paginated) | `200`, `400` |
+| `GET` | `/products/:productToken` | Get a product by `productToken` | `200`, `400`, `404` |
+| `PATCH` | `/products/:productToken` | Update product stock quantity | `200`, `400`, `404` |
+| `DELETE` | `/products/:productToken` | Delete a product | `204`, `400`, `404` |
+| `GET` | `/health` | Check API and MySQL health | `200`, `503` |
+
+---
+
+## Usage Examples
+
+### 1. Create a Product (`POST /products`)
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+curl -s -X POST http://localhost:3000/products \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productToken": "prod_headphones_01",
+    "name": "Wireless Headphones",
+    "price": 99.95,
+    "stock": 25
+  }'
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Response (`201 Created`):
 
-## Observability
+```json
+{
+  "productToken": "prod_headphones_01",
+  "name": "Wireless Headphones",
+  "price": 99.95,
+  "stock": 25
+}
+```
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+### 2. List Products with Pagination (`GET /products`)
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+Query parameters:
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+- `limit` *(optional, integer,* `1`*–*`100`*, default* `10`*)*
+- `cursor` *(optional, opaque string returned in* `meta.nextCursor`*)*
 
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+First page:
 
 ```bash
-$ npx @nestjs/observe link
+curl -s "http://localhost:3000/products?limit=2"
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+Response (`200 OK`):
 
-Or do it by hand:
+```json
+{
+  "data": [
+    {
+      "productToken": "prod_headphones_01",
+      "name": "Wireless Headphones",
+      "price": 99.95,
+      "stock": 25
+    },
+    {
+      "productToken": "prod_keyboard_02",
+      "name": "Mechanical Keyboard",
+      "price": 149.99,
+      "stock": 10
+    }
+  ],
+  "meta": {
+    "limit": 2,
+    "nextCursor": "eyJpZCI6Mn0",
+    "hasNextPage": true
+  }
+}
+```
+
+Next page using `meta.nextCursor`:
 
 ```bash
-$ npm install @nestjs/observe
+curl -s "http://localhost:3000/products?limit=2&cursor=eyJpZCI6Mn0"
 ```
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
+Response (`200 OK`, last page):
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+```json
+{
+  "data": [
+    {
+      "productToken": "prod_mouse_03",
+      "name": "Ergonomic Mouse",
+      "price": 59.5,
+      "stock": 12
+    }
+  ],
+  "meta": {
+    "limit": 2,
+    "nextCursor": null,
+    "hasNextPage": false
+  }
+}
+```
 
-## Resources
+### 3. Get a Single Product (`GET /products/:productToken`)
 
-Check out a few resources that may come in handy when working with NestJS:
+```bash
+curl -s http://localhost:3000/products/prod_headphones_01
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Response (`200 OK`):
 
-## Support
+```json
+{
+  "productToken": "prod_headphones_01",
+  "name": "Wireless Headphones",
+  "price": 99.95,
+  "stock": 25
+}
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+### 4. Update Product Stock (`PATCH /products/:productToken`)
 
-## Stay in touch
+```bash
+curl -s -X PATCH http://localhost:3000/products/prod_headphones_01 \
+  -H "Content-Type: application/json" \
+  -d '{ "stock": 40 }'
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+Response (`200 OK`):
 
-## License
+```json
+{
+  "productToken": "prod_headphones_01",
+  "name": "Wireless Headphones",
+  "price": 99.95,
+  "stock": 40
+}
+```
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+### 5. Delete a Product (`DELETE /products/:productToken`)
+
+```bash
+curl -i -X DELETE http://localhost:3000/products/prod_headphones_01
+```
+
+Response: `204 No Content` (empty body).
+
+### 6. Health Check (`GET /health`)
+
+```bash
+curl -s http://localhost:3000/health
+```
+
+Response (`200 OK`):
+
+```json
+{
+  "status": "ok",
+  "info": {
+    "database": {
+      "status": "up",
+      "responseTime": 2
+    }
+  },
+  "error": {},
+  "details": {
+    "database": {
+      "status": "up",
+      "responseTime": 2
+    }
+  }
+}
+```
+
+### Error Responses
+
+Invalid payload or parameter (`400 Bad Request`):
+
+```json
+{
+  "message": [
+    "stock must not be less than 0",
+    "property price should not exist"
+  ],
+  "error": "Bad Request",
+  "statusCode": 400
+}
+```
+
+Product not found (`404 Not Found`):
+
+```json
+{
+  "message": "Product with token \"unknown_token\" not found",
+  "error": "Not Found",
+  "statusCode": 404
+}
+```
+
+Duplicate `productToken` (`409 Conflict`):
+
+```json
+{
+  "message": "Product with token \"prod_headphones_01\" already exists",
+  "error": "Conflict",
+  "statusCode": 409
+}
+```
+
+---
+
+## Testing & Verification
+
+```bash
+# Unit tests (no Docker required)
+npm test
+
+# Integration / E2E tests against an ephemeral MySQL 8.4 container via Testcontainers (requires Docker)
+npm run test:e2e
+
+# Linting and production build
+npm run lint
+npm run build
+```
+
+---
+
+## Key Design Decisions
+
+- **Public identifier (`productToken` vs internal `id`):** Keeps the auto-increment `id` strictly internal (never exposed in URLs or JSON responses) and routes all single-resource endpoints through `productToken` (`VARCHAR(64) UNIQUE`, validated URL-safe `^[a-zA-Z0-9_-]+$`), preventing sequential enumeration and decoupling the API contract from the physical primary key.
+- **Cursor (keyset) pagination:** Uses a single indexed `WHERE id > :afterId ORDER BY id ASC LIMIT limit + 1` query with an opaque Base64url cursor — avoiding `OFFSET` degradation, `COUNT(*)` overhead, and skipped or duplicated rows under concurrent writes.
+- **Strict validation & MySQL-safe mutations:** Global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`), exact 2-decimal validation on `DECIMAL(10, 2)` prices, fail-fast validation on `:productToken` route parameters, direct `INSERT` catching `UniqueConstraintError` (`409 Conflict`), and idempotent `PATCH` stock updates handling MySQL's `affectedRows = 0` behavior.
+- **Production hardening:** HTTP security headers via `helmet` (enforcing CSP when Swagger is disabled), structured JSON logging when `NODE_ENV=production`, `GET /health` database check (`@nestjs/terminus`), and fail-fast environment validation at startup.
+- **Isolated E2E testing:** `npm run test:e2e` spins up a disposable `mysql:8.4` container initialized with `docker/mysql-init/01-init.sql` via `@testcontainers/mysql`, verifying real MySQL constraints and driver behavior without touching the development database.
+
+---
+
+## Next Steps for Production
+
+- **Schema migrations:** Replace the one-time init SQL script with versioned migrations executed as a deployment step.
+- **Auth & abuse protection:** Add JWT/OAuth2 authentication, role-based access control on write endpoints, and Redis-backed rate limiting.
+- **Caching & stock concurrency:** Introduce Redis cache-aside on hot reads, optimistic locking (`ETag`/`If-Match`) for back-office updates, and atomic conditional decrements (`WHERE stock >= :qty`) for checkout flows.
+- **Data access layer:** Extract a `ProductsRepository` once complex queries, multi-table transactions, or multiple data sources are needed.
+- **Observability & probes:** Add OpenTelemetry tracing/metrics and split liveness (`/health`) from database readiness (`/ready`) on Kubernetes.

@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.git
+.env
+.env.*
+test
+docker
+docker-compose.yml
+README.md
+*.log
+.DS_Store
+**/*.spec.ts
+**/*.e2e-spec.ts
